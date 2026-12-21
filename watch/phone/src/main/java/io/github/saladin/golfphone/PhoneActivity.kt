@@ -14,6 +14,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -26,6 +27,7 @@ class PhoneActivity : ComponentActivity() {
     private lateinit var web: WebView
     private var geoOrigin: String? = null
     private var geoCallback: GeolocationPermissions.Callback? = null
+    private var lastBack = 0L
 
     private val askLocation = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
         geoCallback?.invoke(geoOrigin, res.values.any { it }, false)
@@ -68,7 +70,17 @@ class PhoneActivity : ComponentActivity() {
         }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (web.canGoBack()) web.goBack() else finish()
+                // first let the page close a panel, leave hole setup, drop the pin...
+                web.evaluateJavascript("(window.golfBack && window.golfBack()) ? '1' : '0'") { r ->
+                    if (r != null && r.contains("1")) return@evaluateJavascript
+                    if (web.canGoBack()) { web.goBack(); return@evaluateJavascript }
+                    val now = System.currentTimeMillis()
+                    if (now - lastBack < 2000) finish()
+                    else {
+                        lastBack = now
+                        Toast.makeText(this@PhoneActivity, "뒤로 버튼을 한 번 더 누르면 종료돼요", Toast.LENGTH_SHORT).show()
+                    }
+                }
             }
         })
         if (savedInstanceState != null) web.restoreState(savedInstanceState)

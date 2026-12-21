@@ -884,6 +884,15 @@ document.addEventListener('visibilitychange', async () => {
   if (wake && document.visibilityState === 'visible') { try { wake = await navigator.wakeLock.request('screen'); } catch (e) {} }
 });
 
+/* ---------- back button of the phone app: step back inside the page ---------- */
+window.golfBack = () => {
+  if (panel.style.display === 'flex') { closePanel(); return true; }
+  if (mode === 'set') { setMode('play'); return true; }
+  if (mode3d) { set3d(false); return true; }
+  if (target) { target = null; refresh(); return true; }
+  return false;
+};
+
 /* ---------- start ---------- */
 setMode('play');
 map.once('load', () => { if (hole().gc) fitHole(); });
