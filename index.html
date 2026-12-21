@@ -398,7 +398,17 @@ function sheet() {
   }).join('');
   document.querySelectorAll('#h3bar button').forEach(b => b.classList.toggle('on', +b.dataset.h === S.h3));
 }
-function refresh() { draw(); sheet(); }
+/* phone app (Android) passes the pin and green on to the watch */
+let lastSync = '';
+function syncWatch() {
+  if (!window.GolfBridge) return;
+  const h = hole();
+  const msg = JSON.stringify({t:target, g:h.gc ? {c:h.gc, p:h.green || null} : null, n:holeName()});
+  if (msg === lastSync) return;
+  lastSync = msg;
+  try { window.GolfBridge.send(msg); } catch (e) {}
+}
+function refresh() { draw(); sheet(); syncWatch(); }
 
 /* ---------- camera ---------- */
 const pad = () => ({top:70, bottom:$('sheet').offsetHeight, left:0, right:0});
@@ -594,7 +604,7 @@ function autoHole() {
 async function onMe() {
   if (!meM) { const e = document.createElement('div'); e.className = 'me'; e.style.pointerEvents = 'none'; meM = new maplibregl.Marker({element:e}).setLngLat(LL(me)).addTo(map); }
   else meM.setLngLat(LL(me));
-  $('gps').textContent = manual ? '수동 위치 (테스트)' : `GPS 오차 약 ±${Math.round(acc)}m`;
+  $('gps').textContent = (manual ? '수동 위치 (테스트)' : `GPS 오차 약 ±${Math.round(acc)}m`) + (window.GolfBridge ? ' · 워치 연동' : '');
   if (!lastE || dist(lastE, me) > 4) { lastE = me; updElev(); }
   if (firstFix) {
     firstFix = false;

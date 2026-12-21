@@ -14,6 +14,11 @@ import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import com.google.android.gms.wearable.DataClient
+import com.google.android.gms.wearable.DataEvent
+import com.google.android.gms.wearable.DataMapItem
+import com.google.android.gms.wearable.Wearable
+import org.json.JSONObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -34,6 +39,8 @@ class GolfVm(app: Application) : AndroidViewModel(app) {
     var yd by mutableStateOf(prefs.getBoolean("yd", true))
     var status by mutableStateOf("GPS 찾는 중…")
     var tick by mutableIntStateOf(0)
+    var phoneLabel by mutableStateOf<String?>(null)
+    var elevMissing by mutableStateOf(false)
 
     private var started = false
     private var loading = false
@@ -50,16 +57,53 @@ class GolfVm(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /* pin and green chosen on the phone app arrive through the Wear Data Layer */
+    private val dataListener = DataClient.OnDataChangedListener { events ->
+        for (e in events) {
+            if (e.type == DataEvent.TYPE_CHANGED && e.dataItem.uri.path == "/golf/state") {
+                DataMapItem.fromDataItem(e.dataItem).dataMap.getString("s")?.let { applyPhone(it) }
+            }
+        }
+    }
+
+    private fun applyPhone(json: String) {
+        try {
+            val o = JSONObject(json)
+            target = o.optJSONArray("t")?.let { P(it.getDouble(0), it.getDouble(1)) }
+            val g = o.optJSONObject("g")
+            if (g != null) {
+                val c = g.getJSONArray("c")
+                val cp = P(c.getDouble(0), c.getDouble(1))
+                val pa = g.optJSONArray("p")
+                val poly = if (pa != null && pa.length() > 2)
+                    (0 until pa.length()).map { val q = pa.getJSONArray(it); P(q.getDouble(0), q.getDouble(1)) }
+                else listOf(cp)
+                pickedGreen = Green(poly, cp)
+            }
+            phoneLabel = o.optString("n").ifEmpty { null }
+            updElev()
+        } catch (e: Exception) {
+        }
+    }
+
     @SuppressLint("MissingPermission")
     fun start() {
         if (started) return
         started = true
+        val dc = Wearable.getDataClient(getApplication<Application>())
+        dc.addListener(dataListener)
+        dc.dataItems.addOnSuccessListener { buf ->
+            val items = buf.filter { it.uri.path == "/golf/state" }.mapNotNull { DataMapItem.fromDataItem(it).dataMap.getString("s") }
+            buf.release()
+            items.lastOrNull()?.let { applyPhone(it) }
+        }
         val req = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 2000L).setMinUpdateIntervalMillis(1000L).build()
         LocationServices.getFusedLocationProviderClient(getApplication<Application>())
             .requestLocationUpdates(req, callback, Looper.getMainLooper())
     }
 
     override fun onCleared() {
+        Wearable.getDataClient(getApplication<Application>()).removeListener(dataListener)
         LocationServices.getFusedLocationProviderClient(getApplication<Application>()).removeLocationUpdates(callback)
     }
 
@@ -108,7 +152,7 @@ class GolfVm(app: Application) : AndroidViewModel(app) {
         val n = course?.holes?.size ?: 0
         if (n == 0) return
         holeIdx = (holeIdx + d + n) % n
-        pickedGreen = null; target = null
+        pickedGreen = null; target = null; phoneLabel = null
         manualUntil = System.currentTimeMillis() + 180_000
         updElev()
     }
@@ -131,6 +175,7 @@ class GolfVm(app: Application) : AndroidViewModel(app) {
             eMe = m?.let { Elev.get(it) }
             eGreen = g?.let { Elev.get(it.c) }
             eTarget = t?.let { Elev.get(it) }
+            elevMissing = m != null && (eMe == null || (g != null && eGreen == null))
         }
     }
 
@@ -167,6 +212,7 @@ class GolfVm(app: Application) : AndroidViewModel(app) {
     fun holeLabel(): String {
         val h = hole
         return when {
+            phoneLabel != null && pickedGreen != null -> "휴대폰 · $phoneLabel"
             pickedGreen != null -> "선택한 그린"
             h != null -> "${h.ref}번 홀 · 파${h.par}"
             course != null -> course!!.name
@@ -175,4 +221,11 @@ class GolfVm(app: Application) : AndroidViewModel(app) {
     }
 
     fun redraw() { tick++ }
+
+    /** text under the big number: plays-like distance, or why it is missing */
+    fun playsLine(d: Double?, to: Double?): String = playsLike(d, to) ?: when {
+        d == null -> ""
+        elevMissing -> "고저차 정보 없음 (인터넷 확인)"
+        else -> "고저차 계산 중…"
+    }
 }

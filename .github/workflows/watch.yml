@@ -24,13 +24,17 @@ jobs:
           gradle-version: '8.10.2'
       - name: Build APK
         working-directory: watch
-        run: gradle assembleRelease --no-daemon --stacktrace
+        run: gradle :app:assembleRelease :phone:assembleRelease --no-daemon --stacktrace
       - name: Rename APK
-        run: cp watch/app/build/outputs/apk/release/app-release.apk golf-watch.apk
+        run: |
+          cp watch/app/build/outputs/apk/release/app-release.apk golf-watch.apk
+          cp watch/phone/build/outputs/apk/release/phone-release.apk golf-phone.apk
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: watch-${{ github.run_number }}
-          name: 갤럭시 워치 앱 ${{ github.run_number }}
-          body: 골프거리 워치 앱 설치 파일입니다. golf-watch.apk 를 내려받아 워치에 설치하세요.
-          files: golf-watch.apk
+          name: 골프거리 휴대폰·워치 앱 ${{ github.run_number }}
+          body: golf-phone.apk 는 휴대폰에, golf-watch.apk 는 워치에 설치하세요. 둘이 연동됩니다.
+          files: |
+            golf-watch.apk
+            golf-phone.apk

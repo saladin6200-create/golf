@@ -140,13 +140,13 @@ fun MainScreen(vm: GolfVm, openMap: () -> Unit) {
         if (t != null) {
             val dt = me?.let { Geo.dist(it, t) }
             val left = vm.green?.let { Geo.dist(t, it.c) }
-            Text("찍은 지점까지", color = Accent, fontSize = 12.sp)
+            Text(if (vm.phoneLabel != null) "휴대폰 핀까지" else "찍은 지점까지", color = Accent, fontSize = 12.sp)
             Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.clickable { vm.toggleUnit() }) {
                 Text(vm.fmt(dt), color = Accent, fontSize = 52.sp, fontWeight = FontWeight.Bold)
                 Text(vm.unit(), color = Soft, fontSize = 14.sp, modifier = Modifier.padding(start = 3.dp, bottom = 10.dp))
             }
             Text("거기서 그린까지 ${vm.fmt(left)} · 그린 ${vm.fmt(g.center)}", color = Soft, fontSize = 13.sp)
-            Text(vm.playsLike(dt, vm.eTarget) ?: "고저차 계산 중…", color = Accent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(vm.playsLine(dt, vm.eTarget), color = Accent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
             Row {
                 Pill("지도", bg = Accent, fg = Color(0xFF1D1A00), onClick = openMap)
@@ -159,8 +159,7 @@ fun MainScreen(vm: GolfVm, openMap: () -> Unit) {
                 Text(vm.unit(), color = Soft, fontSize = 14.sp, modifier = Modifier.padding(start = 3.dp, bottom = 10.dp))
             }
             Text("앞 ${vm.fmt(g.front)} · 뒤 ${vm.fmt(g.back)}", color = Soft, fontSize = 14.sp)
-            val pl = vm.playsLike(g.center, vm.eGreen)
-            Text(pl ?: if (g.center != null) "고저차 계산 중…" else "", color = Accent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(vm.playsLine(g.center, vm.eGreen), color = Accent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
             Pill("지도", bg = Accent, fg = Color(0xFF1D1A00), onClick = openMap)
         }
