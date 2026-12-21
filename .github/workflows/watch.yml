@@ -24,9 +24,9 @@ jobs:
           gradle-version: '8.10.2'
       - name: Build APK
         working-directory: watch
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: gradle assembleRelease --no-daemon --stacktrace
       - name: Rename APK
-        run: cp watch/app/build/outputs/apk/debug/app-debug.apk golf-watch.apk
+        run: cp watch/app/build/outputs/apk/release/app-release.apk golf-watch.apk
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
