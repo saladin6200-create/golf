@@ -83,7 +83,7 @@ class GolfVm(app: Application) : AndroidViewModel(app) {
                     (0 until pa.length()).map { val q = pa.getJSONArray(it); P(q.getDouble(0), q.getDouble(1)) }
                 else listOf(cp)
                 pickedGreen = Green(poly, cp)
-            }
+            } else pickedGreen = null
             phoneLabel = o.optString("n").ifEmpty { null }
             updElev()
         } catch (e: Exception) {

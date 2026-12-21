@@ -105,6 +105,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
     <div id="setrow">
       <select id="parSel" aria-label="파"><option value="3">파 3</option><option value="4">파 4</option><option value="5">파 5</option></select>
       <button id="undoHz">해저드 지우기</button>
+      <button id="clrHole">이 홀 지우기</button>
       <button id="setDone" class="pri" style="margin-left:auto">완료</button>
     </div>
   </div>
@@ -695,6 +696,16 @@ function setMode(m) {
 }
 $('types').onclick = e => { const b = e.target.closest('button'); if (b) { setType = b.dataset.t; sheet(); } };
 $('parSel').onchange = e => { hole().par = +e.target.value; save(); sheet(); };
+let clrArm = false, clrT;
+$('clrHole').onclick = () => {
+  if (!clrArm) { clrArm = true; $('clrHole').textContent = '한 번 더 누르면 삭제'; clearTimeout(clrT); clrT = setTimeout(() => { clrArm = false; $('clrHole').textContent = '이 홀 지우기'; }, 3000); return; }
+  clrArm = false; $('clrHole').textContent = '이 홀 지우기';
+  const h = hole();
+  ['tee','gf','gc','gb','green','line'].forEach(k => delete h[k]);
+  h.hz = []; h.hp = [];
+  target = null; setType = 'gc'; save(); updElev(); refresh();
+  toast('이 홀에 찍은 위치를 모두 지웠어요.');
+};
 $('undoHz').onclick = () => {
   const h = hole();
   if (h.hz && h.hz.length) h.hz.pop(); else if (h.hp && h.hp.length) h.hp.pop(); else return toast('지울 해저드가 없어요.');
