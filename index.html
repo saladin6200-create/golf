@@ -598,7 +598,7 @@ function autoHole() {
   S.hole = best; target = null; save();
   toast(holeName() + '(으)로 바꿨어요');
   updElev();
-  if (follow) fitHole();
+  if (follow && !target) fitHole();
 }
 
 /* ---------- location ---------- */
@@ -657,7 +657,7 @@ map.on('click', e => {
       else (h.hz = h.hz || []).push({k:setType, name:base + ' ' + num, ll});
     }
     save();
-  } else target = ll;
+  } else { target = ll; follow = false; }
   updElev();
   refresh();
 });
@@ -665,7 +665,7 @@ map.on('contextmenu', e => setManual(e.lngLat));
 let lpT = null;
 map.on('touchstart', e => { clearTimeout(lpT); if (e.points && e.points.length === 1) { const p = e.lngLat; lpT = setTimeout(() => setManual(p), 650); } });
 ['touchend', 'touchcancel', 'movestart'].forEach(ev => map.on(ev, () => clearTimeout(lpT)));
-map.on('dragstart', () => { follow = false; sheet(); });
+['movestart', 'zoomstart', 'rotatestart', 'pitchstart'].forEach(ev => map.on(ev, e => { if (e.originalEvent && follow) { follow = false; sheet(); } }));
 
 /* ---------- controls ---------- */
 function goHole(d) { S.hole = ((S.hole - 1 + d + count()) % count()) + 1; target = null; save(); updElev(); fitHole(); refresh(); }

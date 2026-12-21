@@ -14,6 +14,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -195,6 +197,8 @@ fun MainScreen(vm: GolfVm, openMap: () -> Unit) {
 fun MapScreen(vm: GolfVm, close: () -> Unit) {
     BackHandler(onBack = close)
     var zoomAdj by remember { mutableDoubleStateOf(0.0) }
+    var panE by remember { mutableDoubleStateOf(0.0) } // metres the map was dragged east
+    var panN by remember { mutableDoubleStateOf(0.0) } // and north
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     @Suppress("UNUSED_VARIABLE") val tick = vm.tick // redraw when a tile arrives
@@ -210,12 +214,13 @@ fun MapScreen(vm: GolfVm, close: () -> Unit) {
     ) {
         val w = constraints.maxWidth.toFloat()
         val h = constraints.maxHeight.toFloat()
-        val center = when {
+        val base = when {
             me != null && green != null -> Geo.mid(me, green.c)
             me != null -> me
             green != null -> green.c
             else -> null
         }
+        val center = base?.let { P(it.lat + panN / 110540, it.lon + panE / (111320 * cos(it.lat * PI / 180))) }
         val rot = if (me != null && green != null) Geo.bearing(me, green.c) else 0.0
         val span = if (me != null && green != null) max(Geo.dist(me, green.c), 40.0) else 300.0
         val lat = center?.lat ?: 37.0
@@ -229,15 +234,30 @@ fun MapScreen(vm: GolfVm, close: () -> Unit) {
             val cx = Geo.worldX(center, tz)
             val cy = Geo.worldY(center, tz)
             val r = rot * PI / 180
+            // latest view values, read by the gesture handlers without restarting them
+            val view = rememberUpdatedState(doubleArrayOf(cx, cy, sc, tz.toDouble(), r, center.lat))
             Canvas(
-                Modifier.fillMaxSize().pointerInput(cx, cy, sc, rot) {
-                    detectTapGestures { o ->
-                        val dx = o.x - w / 2; val dy = o.y - h / 2
-                        val lx = dx * cos(r) - dy * sin(r)
-                        val ly = dx * sin(r) + dy * cos(r)
-                        vm.tap(Geo.fromWorld(cx + lx / sc, cy + ly / sc, tz))
+                Modifier.fillMaxSize()
+                    .pointerInput(Unit) {
+                        detectTapGestures { o ->
+                            val v = view.value
+                            val dx = o.x - w / 2; val dy = o.y - h / 2
+                            val lx = dx * cos(v[4]) - dy * sin(v[4])
+                            val ly = dx * sin(v[4]) + dy * cos(v[4])
+                            vm.tap(Geo.fromWorld(v[0] + lx / v[2], v[1] + ly / v[2], v[3].toInt()))
+                        }
                     }
-                }
+                    .pointerInput(Unit) {
+                        detectDragGestures { change, d ->
+                            change.consume()
+                            val v = view.value
+                            val lx = d.x * cos(v[4]) - d.y * sin(v[4])
+                            val ly = d.x * sin(v[4]) + d.y * cos(v[4])
+                            val mpp = 156543.03 * cos(v[5] * PI / 180) / 2.0.pow(v[3]) / v[2]
+                            panE -= lx * mpp
+                            panN += ly * mpp
+                        }
+                    }
             ) {
                 fun scr(p: P) = Offset((w / 2 + (Geo.worldX(p, tz) - cx) * sc).toFloat(), (h / 2 + (Geo.worldY(p, tz) - cy) * sc).toFloat())
                 rotate(-rot.toFloat(), pivot = Offset(w / 2, h / 2)) {
@@ -297,7 +317,13 @@ fun MapScreen(vm: GolfVm, close: () -> Unit) {
             Text(info.first, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             info.second?.let { Text(it, color = Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
         }
-        RoundBtn("✕", Modifier.align(Alignment.TopCenter).padding(top = 10.dp), onClick = close)
+        Row(Modifier.align(Alignment.TopCenter).padding(top = 10.dp)) {
+            if (panE != 0.0 || panN != 0.0) {
+                RoundBtn("◎") { panE = 0.0; panN = 0.0 }
+                Spacer(Modifier.size(6.dp))
+            }
+            RoundBtn("✕", onClick = close)
+        }
         RoundBtn("+", Modifier.align(Alignment.CenterEnd).padding(end = 6.dp)) { zoomAdj = (zoomAdj + 0.7).coerceAtMost(4.0) }
         RoundBtn("−", Modifier.align(Alignment.CenterStart).padding(start = 6.dp)) { zoomAdj = (zoomAdj - 0.7).coerceAtLeast(-4.0) }
     }
