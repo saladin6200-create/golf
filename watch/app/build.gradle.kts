@@ -12,15 +12,23 @@ android {
         applicationId = "io.github.saladin.golfwatch"
         minSdk = 30
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
+    }
+    signingConfigs {
+        create("fixed") {
+            storeFile = file("golfwatch.jks")
+            storePassword = "golfwatch"
+            keyAlias = "golfwatch"
+            keyPassword = "golfwatch"
+        }
     }
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("fixed")
         }
     }
     compileOptions {

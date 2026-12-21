@@ -125,6 +125,8 @@ private fun RoundBtn(text: String, modifier: Modifier = Modifier, onClick: () ->
 @Composable
 fun MainScreen(vm: GolfVm, openMap: () -> Unit) {
     val g = vm.greenDist()
+    val t = vm.target
+    val me = vm.me
     Column(
         Modifier.fillMaxSize().padding(horizontal = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -135,15 +137,33 @@ fun MainScreen(vm: GolfVm, openMap: () -> Unit) {
             Text(vm.holeLabel(), color = Soft, fontSize = 13.sp, maxLines = 1)
             Text("›", color = Soft, fontSize = 22.sp, modifier = Modifier.clickable { vm.step(1) }.padding(horizontal = 10.dp))
         }
-        Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.clickable { vm.toggleUnit() }) {
-            Text(vm.fmt(g.center), color = Ink, fontSize = 54.sp, fontWeight = FontWeight.Bold)
-            Text(vm.unit(), color = Soft, fontSize = 14.sp, modifier = Modifier.padding(start = 3.dp, bottom = 10.dp))
+        if (t != null) {
+            val dt = me?.let { Geo.dist(it, t) }
+            val left = vm.green?.let { Geo.dist(t, it.c) }
+            Text("찍은 지점까지", color = Accent, fontSize = 12.sp)
+            Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.clickable { vm.toggleUnit() }) {
+                Text(vm.fmt(dt), color = Accent, fontSize = 52.sp, fontWeight = FontWeight.Bold)
+                Text(vm.unit(), color = Soft, fontSize = 14.sp, modifier = Modifier.padding(start = 3.dp, bottom = 10.dp))
+            }
+            Text("거기서 그린까지 ${vm.fmt(left)} · 그린 ${vm.fmt(g.center)}", color = Soft, fontSize = 13.sp)
+            Text(vm.playsLike(dt, vm.eTarget) ?: "고저차 계산 중…", color = Accent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Row {
+                Pill("지도", bg = Accent, fg = Color(0xFF1D1A00), onClick = openMap)
+                Spacer(Modifier.size(6.dp))
+                Pill("그린 보기") { vm.clearTarget() }
+            }
+        } else {
+            Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.clickable { vm.toggleUnit() }) {
+                Text(vm.fmt(g.center), color = Ink, fontSize = 54.sp, fontWeight = FontWeight.Bold)
+                Text(vm.unit(), color = Soft, fontSize = 14.sp, modifier = Modifier.padding(start = 3.dp, bottom = 10.dp))
+            }
+            Text("앞 ${vm.fmt(g.front)} · 뒤 ${vm.fmt(g.back)}", color = Soft, fontSize = 14.sp)
+            val pl = vm.playsLike(g.center, vm.eGreen)
+            Text(pl ?: if (g.center != null) "고저차 계산 중…" else "", color = Accent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Pill("지도", bg = Accent, fg = Color(0xFF1D1A00), onClick = openMap)
         }
-        Text("앞 ${vm.fmt(g.front)} · 뒤 ${vm.fmt(g.back)}", color = Soft, fontSize = 14.sp)
-        val pl = vm.playsLike(g.center, vm.eGreen)
-        Text(pl ?: if (g.center != null) "고저차 계산 중…" else "", color = Accent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
-        Pill("지도", bg = Accent, fg = Color(0xFF1D1A00), onClick = openMap)
         Spacer(Modifier.height(6.dp))
         Text(vm.status, color = Color(0xFF8AA79A), fontSize = 10.sp, maxLines = 1,
             modifier = Modifier.clickable { if (vm.course == null) vm.loadCourse() })
@@ -195,6 +215,7 @@ fun MapScreen(vm: GolfVm, close: () -> Unit) {
                         val lx = dx * cos(r) - dy * sin(r)
                         val ly = dx * sin(r) + dy * cos(r)
                         vm.tap(Geo.fromWorld(cx + lx / sc, cy + ly / sc, tz))
+                        close()
                     }
                 }
             ) {
