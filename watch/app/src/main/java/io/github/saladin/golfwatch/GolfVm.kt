@@ -59,10 +59,14 @@ class GolfVm(app: Application) : AndroidViewModel(app) {
 
     /* pin and green chosen on the phone app arrive through the Wear Data Layer */
     private val dataListener = DataClient.OnDataChangedListener { events ->
-        for (e in events) {
-            if (e.type == DataEvent.TYPE_CHANGED && e.dataItem.uri.path == "/golf/state") {
-                DataMapItem.fromDataItem(e.dataItem).dataMap.getString("s")?.let { applyPhone(it) }
+        try {
+            for (i in 0 until events.count) {
+                val e = events.get(i)
+                if (e.type == DataEvent.TYPE_CHANGED && e.dataItem.uri.path == "/golf/state") {
+                    DataMapItem.fromDataItem(e.dataItem).dataMap.getString("s")?.let { applyPhone(it) }
+                }
             }
+        } catch (_: Throwable) {
         }
     }
 
@@ -90,20 +94,34 @@ class GolfVm(app: Application) : AndroidViewModel(app) {
     fun start() {
         if (started) return
         started = true
-        val dc = Wearable.getDataClient(getApplication<Application>())
-        dc.addListener(dataListener)
-        dc.dataItems.addOnSuccessListener { buf ->
-            val items = buf.filter { it.uri.path == "/golf/state" }.mapNotNull { DataMapItem.fromDataItem(it).dataMap.getString("s") }
-            buf.release()
-            items.lastOrNull()?.let { applyPhone(it) }
+        try {
+            val dc = Wearable.getDataClient(getApplication<Application>())
+            dc.addListener(dataListener)
+            dc.dataItems.addOnSuccessListener { buf ->
+                try {
+                    val items = ArrayList<String>()
+                    for (i in 0 until buf.count) {
+                        val it = buf.get(i)
+                        if (it.uri.path == "/golf/state") DataMapItem.fromDataItem(it).dataMap.getString("s")?.let { s -> items.add(s) }
+                    }
+                    buf.release()
+                    items.lastOrNull()?.let { applyPhone(it) }
+                } catch (_: Throwable) {
+                }
+            }
+        } catch (_: Throwable) {
         }
+        try {
         val req = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 2000L).setMinUpdateIntervalMillis(1000L).build()
         LocationServices.getFusedLocationProviderClient(getApplication<Application>())
             .requestLocationUpdates(req, callback, Looper.getMainLooper())
+        } catch (e: Throwable) {
+            status = "위치를 켤 수 없어요"
+        }
     }
 
     override fun onCleared() {
-        Wearable.getDataClient(getApplication<Application>()).removeListener(dataListener)
+        try { Wearable.getDataClient(getApplication<Application>()).removeListener(dataListener) } catch (_: Throwable) {}
         LocationServices.getFusedLocationProviderClient(getApplication<Application>()).removeLocationUpdates(callback)
     }
 

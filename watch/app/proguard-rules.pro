@@ -1,0 +1,3 @@
+-keep class io.github.saladin.golfwatch.** { *; }
+-keep class com.google.android.gms.wearable.** { *; }
+-dontwarn com.google.android.gms.**

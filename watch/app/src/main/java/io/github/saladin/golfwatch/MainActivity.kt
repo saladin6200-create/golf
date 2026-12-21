@@ -79,7 +79,29 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val crash = getSharedPreferences("crash", 0).getString("last", null)
+        if (crash != null) {
+            setContent { CrashScreen(crash) { getSharedPreferences("crash", 0).edit().remove("last").commit(); recreate() } }
+            return
+        }
         setContent { App(vm) }
+    }
+}
+
+/** shows the last error so it can be photographed and sent */
+@Composable
+fun CrashScreen(text: String, clear: () -> Unit) {
+    MaterialTheme {
+        androidx.compose.foundation.lazy.LazyColumn(
+            Modifier.fillMaxSize().background(Color.Black).padding(horizontal = 22.dp, vertical = 30.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            item { Text("오류가 났어요. 이 화면을 찍어 보내 주세요", color = Accent, fontSize = 13.sp, textAlign = TextAlign.Center) }
+            item { Spacer(Modifier.height(6.dp)) }
+            item { Pill("지우고 다시 켜기", onClick = clear) }
+            item { Spacer(Modifier.height(6.dp)) }
+            item { Text(text, color = Ink, fontSize = 9.sp) }
+        }
     }
 }
 
