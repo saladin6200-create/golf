@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f3d2e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>골프 거리 측정기</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<style>
+:root{--g:#0f3d2e;--d:#0b2a20;--ac:#ffd23f;--hz:#ff6f59}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{font:16px/1.4 system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;background:var(--d);color:#fff;overflow:hidden}
+button,select,input,textarea{font:inherit;color:inherit}
+button{border:0;border-radius:12px;min-height:44px;padding:0 14px;background:#ffffff1f;cursor:pointer;font-weight:600}
+button:active{transform:scale(.97)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+.pri{background:var(--ac);color:#1d1a00}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#map{position:fixed;inset:0;background:var(--d)}
+#map.sky{background:linear-gradient(#5d9ee0,#cfe6f7 55%,#cfe6f7)}
+#top{position:fixed;top:0;left:0;right:0;z-index:10;display:flex;gap:8px;align-items:center;padding:calc(env(safe-area-inset-top) + 8px) 10px 10px;background:linear-gradient(#0b2a20f0,#0b2a2000)}
+.hb{width:48px;padding:0;font-size:24px;background:#0b2a20d9;flex:none}
+#hinfo{flex:1;text-align:center;background:#0b2a20d9;border-radius:12px;padding:4px 8px}
+#hn{font-weight:800;font-size:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sub{font-size:13px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#side{position:fixed;right:10px;z-index:10;display:flex;flex-direction:column;gap:8px;top:calc(env(safe-area-inset-top) + 72px)}
+#side button{width:50px;padding:0;background:#0b2a20d9;font-size:13px;line-height:1.1}
+#side button.on{background:var(--ac);color:#1d1a00}
+#h3bar{position:fixed;left:10px;z-index:10;top:calc(env(safe-area-inset-top) + 72px);display:none;flex-direction:column;gap:6px;background:#0b2a20d9;border-radius:12px;padding:6px}
+#h3bar small{font-size:12px;opacity:.8;text-align:center}
+#h3bar button{min-height:38px;padding:0 10px;font-size:14px}
+#h3bar button.on{background:var(--ac);color:#1d1a00}
+</style>
+<div id="map"></div>
+<div id="top">
+  <button class="hb" id="prev" aria-label="이전 홀">‹</button>
+  <div id="hinfo"><div id="hn">1번 홀</div><div id="sub"><span id="par">파 4</span> · <span id="cname">내 코스</span></div></div>
+  <button class="hb" id="next" aria-label="다음 홀">›</button>
+</div>
+<div id="side">
+  <button id="bMe" class="on">내<br>위치</button>
+  <button id="bFit">홀<br>전체</button>
+  <button id="b3d">시점<br>3D</button>
+  <button id="bSet">홀<br>설정</button>
+  <button id="bMenu">메뉴</button>
+</div>
+<div id="h3bar"><small>눈높이</small><button data-h="8">8m</button><button data-h="25">25m</button><button data-h="60">60m</button></div>
+
+<style>
+#sheet{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--g);border-radius:20px 20px 0 0;padding:12px 16px calc(env(safe-area-inset-bottom) + 10px);box-shadow:0 -6px 24px #0007}
+#dist{display:flex;align-items:flex-end;gap:14px}
+#center{flex:1}
+#center small,.fb small{display:block;font-size:13px;opacity:.75}
+#dc{font-size:64px;font-weight:800;line-height:.95;letter-spacing:-2px}
+#dc .u{font-size:20px;letter-spacing:0;margin-left:4px;opacity:.8}
+#pl{font-size:15px;margin-top:4px}
+#pl b{color:var(--ac);font-size:20px}
+.fb{text-align:right;font-size:22px;font-weight:700;line-height:1.15}
+#hz{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+#hz span{background:#ffffff18;border-radius:8px;padding:3px 8px;font-size:14px}
+#hz b{color:var(--ac)}
+#tg{display:none;margin-top:8px;background:#ffd23f22;border:1px solid #ffd23f66;border-radius:12px;padding:6px 6px 6px 12px;align-items:center;gap:8px;font-size:14px}
+#tg b{color:var(--ac);font-size:17px}
+#tg button{margin-left:auto;min-height:36px;padding:0 10px;flex:none}
+#note{margin-top:8px;font-size:14px;color:#ffd9a0;display:none}
+#acts{display:flex;gap:8px;margin-top:10px}
+#acts button{flex:1}
+#foot{display:flex;justify-content:space-between;gap:8px;font-size:11px;opacity:.6;margin-top:8px}
+#setbar{display:none}
+#setbar p{margin:0 0 8px;font-size:14px;opacity:.85}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{min-height:40px;padding:0 12px;font-size:15px}
+.chips button.on{background:var(--ac);color:#1d1a00}
+#setrow{display:flex;gap:8px;margin-top:10px;align-items:center}
+#setrow select{background:#ffffff1f;border:0;border-radius:12px;min-height:44px;padding:0 10px}
+#setrow select option{color:#000}
+</style>
+<div id="sheet">
+  <div id="playbar">
+    <div id="dist">
+      <div id="center"><small>그린 중앙까지</small><div id="dc">—<span class="u">yd</span></div><div id="pl"></div></div>
+      <div class="fb"><small>앞</small><span id="df">—</span></div>
+      <div class="fb"><small>뒤</small><span id="db">—</span></div>
+    </div>
+    <div id="hz"></div>
+    <div id="tg"><span id="tgt"></span><button id="tgx">지우기</button></div>
+    <div id="note"></div>
+    <div id="acts"><button id="shot" class="pri">샷 시작</button><button id="bStats">비거리 기록</button></div>
+    <div id="foot"><span id="gps">GPS 찾는 중…</span><span>위성 © Esri · 코스 © OpenStreetMap</span></div>
+  </div>
+  <div id="setbar">
+    <p>항목을 고르고 지도를 탭하세요. 지도에 초록 테두리로 그린이 보이면 그 안을 탭하면 돼요.</p>
+    <div class="chips" id="types"></div>
+    <div id="setrow">
+      <select id="parSel" aria-label="파"><option value="3">파 3</option><option value="4">파 4</option><option value="5">파 5</option></select>
+      <button id="undoHz">해저드 지우기</button>
+      <button id="setDone" class="pri" style="margin-left:auto">완료</button>
+    </div>
+  </div>
+</div>
+
+<style>
+#panel{position:fixed;inset:0;z-index:20;background:#0009;display:none;align-items:flex-end}
+#pbox{width:100%;max-height:85dvh;overflow:auto;background:var(--g);border-radius:20px 20px 0 0;padding:16px 16px calc(env(safe-area-inset-bottom) + 16px)}
+#pbox h2{margin:0 0 12px;font-size:22px}
+#pbox h3{margin:18px 0 8px;font-size:16px;opacity:.85}
+#pbox p{font-size:14px;opacity:.85;margin:0 0 8px}
+#pbox input,#pbox textarea{width:100%;background:#ffffff1a;border:1px solid #ffffff33;border-radius:12px;padding:10px 12px;font-size:16px}
+#pbox textarea{height:90px;font-size:13px}
+.row{display:flex;gap:8px;margin-top:8px}
+.row>*{flex:1}
+.list button{display:block;width:100%;text-align:left;margin-top:6px;font-weight:500}
+.list button.on{background:var(--ac);color:#1d1a00}
+table{width:100%;border-collapse:collapse;font-size:15px}
+td,th{padding:7px 4px;border-bottom:1px solid #ffffff22;text-align:right}
+td:first-child,th:first-child{text-align:left}
+th{font-size:13px;opacity:.7;font-weight:500}
+.x{min-height:32px;padding:0 8px;font-size:13px}
+#toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 80px);transform:translateX(-50%);z-index:30;background:#000d;padding:10px 16px;border-radius:12px;font-size:15px;display:none;max-width:90vw;text-align:center}
+.tee{width:24px;height:24px;border-radius:50%;background:#fff;color:var(--g);font-weight:800;font-size:12px;display:grid;place-items:center;border:2px solid var(--g)}
+.gsm{width:12px;height:12px;border-radius:50%;background:#fff;border:2px solid var(--g)}
+.hzp{padding:2px 7px;border-radius:8px;font-size:12px;font-weight:800;white-space:nowrap;box-shadow:0 1px 4px #0008}
+.bunker{background:#f2deb0;color:#5a4214}
+.water{background:#2f8cff;color:#fff}
+.etc{background:var(--hz);color:#fff}
+.tgtp{width:20px;height:20px;border-radius:50%;border:3px solid var(--ac);background:#0007}
+.ss{width:16px;height:16px;border-radius:3px;background:var(--hz);border:2px solid #fff}
+.lbl{background:#000c;color:#fff;font-weight:800;font-size:14px;padding:2px 8px;border-radius:8px;white-space:nowrap}
+.me{width:20px;height:20px;border-radius:50%;background:#2f8cff;border:3px solid #fff;box-shadow:0 0 0 6px #2f8cff44}
+</style>
+<div id="panel"><div id="pbox"></div></div>
+<div id="toast"></div>
+
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script>
+{
+const KEY = 'golf-rf-v1';
+const $ = i => document.getElementById(i);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+let S = null;
+try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+if (!S || !S.courses) S = {unit:'yd', cur:'c1', hole:1, courses:{c1:{name:'내 코스', holes:{}}}, shots:[]};
+if (S.auto === undefined) S.auto = true;
+if (!S.h3) S.h3 = 25;
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+
+const CLUBS = ['드라이버','3W','5W','유틸','4i','5i','6i','7i','8i','9i','PW','AW','SW','LW'];
+const TYPES = [['tee','티'],['gf','그린 앞'],['gc','그린 중앙'],['gb','그린 뒤'],['bunker','벙커'],['water','워터'],['etc','기타 해저드']];
+
+/* ---------- geometry ---------- */
+const rad = x => x * Math.PI / 180, deg = x => x * 180 / Math.PI;
+function dist(a, b) {
+  if (!a || !b) return null;
+  const dLa = rad(b[0] - a[0]), dLo = rad(b[1] - a[1]);
+  const h = Math.sin(dLa / 2) ** 2 + Math.cos(rad(a[0])) * Math.cos(rad(b[0])) * Math.sin(dLo / 2) ** 2;
+  return 2 * 6371000 * Math.asin(Math.sqrt(h));
+}
+function brg(a, b) {
+  const y = Math.sin(rad(b[1] - a[1])) * Math.cos(rad(b[0]));
+  const x = Math.cos(rad(a[0])) * Math.sin(rad(b[0])) - Math.sin(rad(a[0])) * Math.cos(rad(b[0])) * Math.cos(rad(b[1] - a[1]));
+  return (deg(Math.atan2(y, x)) + 360) % 360;
+}
+const xy = (p, o) => [(p[1] - o[1]) * Math.cos(rad(o[0])) * 111320, (p[0] - o[0]) * 110540];
+const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+const LL = p => [p[1], p[0]];
+function centroid(poly) {
+  const o = poly[0], P = poly.map(p => xy(p, o));
+  let a = 0, x = 0, y = 0;
+  for (let i = 0; i < P.length; i++) {
+    const [x1, y1] = P[i], [x2, y2] = P[(i + 1) % P.length], c = x1 * y2 - x2 * y1;
+    a += c; x += (x1 + x2) * c; y += (y1 + y2) * c;
+  }
+  if (Math.abs(a) < 1e-6) return poly.reduce((s, p) => [s[0] + p[0] / poly.length, s[1] + p[1] / poly.length], [0, 0]);
+  x /= 3 * a; y /= 3 * a;
+  return [o[0] + y / 110540, o[1] + x / (Math.cos(rad(o[0])) * 111320)];
+}
+function inPoly(p, poly) {
+  let ins = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if ((a[0] > p[0]) !== (b[0] > p[0]) && p[1] < (b[1] - a[1]) * (p[0] - a[0]) / (b[0] - a[0]) + a[1]) ins = !ins;
+  }
+  return ins;
+}
+function lineDist(p, line) {
+  const P = line.map(q => xy(q, p));
+  if (P.length === 1) return Math.hypot(...P[0]);
+  let m = Infinity;
+  for (let i = 0; i < P.length - 1; i++) {
+    const [ax, ay] = P[i], [bx, by] = P[i + 1], dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+    const t = Math.max(0, Math.min(1, L ? -(ax * dx + ay * dy) / L : 0));
+    m = Math.min(m, Math.hypot(ax + t * dx, ay + t * dy));
+  }
+  return m;
+}
+/* front/back of a green: where the line from me toward the green centre enters and leaves the green */
+function frontBack(from, poly, toward) {
+  const P = poly.map(q => xy(q, from)), T = xy(toward, from), L = Math.hypot(...T) || 1, d = [T[0] / L, T[1] / L], ts = [];
+  for (let i = 0; i < P.length; i++) {
+    const A = P[i], B = P[(i + 1) % P.length], e = [B[0] - A[0], B[1] - A[1]], den = d[0] * e[1] - d[1] * e[0];
+    if (Math.abs(den) < 1e-9) continue;
+    const t = (A[0] * e[1] - A[1] * e[0]) / den, u = (A[0] * d[1] - A[1] * d[0]) / den;
+    if (u >= 0 && u <= 1 && t > 0) ts.push(t);
+  }
+  if (ts.length >= 2) return [Math.min(...ts), Math.max(...ts)];
+  const ds = P.map(p => Math.hypot(...p));
+  return [Math.min(...ds), Math.max(...ds)];
+}
+
+/* ---------- units, course helpers ---------- */
+const U = () => S.unit === 'yd' ? 'yd' : 'm';
+const conv = m => S.unit === 'yd' ? m * 1.09361 : m;
+const fmt = m => m == null || !isFinite(m) ? '—' : String(Math.round(conv(m)));
+const course = () => S.courses[S.cur];
+const count = () => course().n || 18;
+const hole = () => { const c = course(); return c.holes[S.hole] || (c.holes[S.hole] = {par:4, hz:[]}); };
+const holeLine = h => h.line || (h.tee && h.gc ? [h.tee, h.gc] : null);
+function holeName(n = S.hole) {
+  const h = course().holes[n];
+  return (h && h.nm ? h.nm + ' ' : '') + (h && h.ref ? h.ref : n) + '번 홀';
+}
+
+let toastT;
+function toast(t) { const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => e.style.display = 'none', 2800); }
+
+/* ---------- elevation (terrain tiles, decoded in the page) ---------- */
+const tiles = new Map();
+function tileData(x, y) {
+  const k = x + '/' + y;
+  if (!tiles.has(k)) tiles.set(k, fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/15/${x}/${y}.png`)
+    .then(r => { if (!r.ok) throw new Error('tile'); return r.blob(); })
+    .then(b => createImageBitmap(b))
+    .then(bm => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d', {willReadFrequently:true}); g.drawImage(bm, 0, 0); return g.getImageData(0, 0, 256, 256).data; })
+    .catch(e => { tiles.delete(k); throw e; }));
+  return tiles.get(k);
+}
+async function elev(p) {
+  const n = 2 ** 15, x = (p[1] + 180) / 360 * n, lr = rad(p[0]);
+  const y = (1 - Math.log(Math.tan(lr) + 1 / Math.cos(lr)) / Math.PI) / 2 * n;
+  const tx = Math.floor(x), ty = Math.floor(y), d = await tileData(tx, ty);
+  const px = Math.min(255, Math.floor((x - tx) * 256)), py = Math.min(255, Math.floor((y - ty) * 256)), i = (py * 256 + px) * 4;
+  return d[i] * 256 + d[i + 1] + d[i + 2] / 256 - 32768;
+}
+const safeElev = p => p ? elev(p).catch(() => null) : Promise.resolve(null);
+let E = {me:null, gc:null, tg:null}, eSeq = 0, lastE = null;
+async function updElev() {
+  const s = ++eSeq, h = hole();
+  const [a, b, c] = await Promise.all([safeElev(me), safeElev(h.gc), safeElev(target)]);
+  if (s !== eSeq) return;
+  E = {me:a, gc:b, tg:c};
+  sheet();
+}
+const dh = to => E.me != null && to != null ? to - E.me : null;
+
+/* recommended club from the player's own recorded averages */
+function recClub(pl) {
+  const g = {};
+  S.shots.forEach(s => (g[s.c] = g[s.c] || []).push(s.d));
+  const av = Object.entries(g).map(([c, a]) => [c, a.reduce((x, y) => x + y, 0) / a.length]).sort((a, b) => a[1] - b[1]);
+  if (!av.length || pl == null) return null;
+  return av.find(x => x[1] >= pl - 4) || av[av.length - 1];
+}
+
+/* ---------- map ---------- */
+const map = new maplibregl.Map({
+  container:'map', attributionControl:false, maxZoom:20.5, maxPitch:85,
+  center:[127.1, 37.4], zoom:13,
+  style:{version:8,
+    sources:{
+      sat:{type:'raster', tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], tileSize:256, maxzoom:19},
+      dem:{type:'raster-dem', tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'], encoding:'terrarium', tileSize:256, maxzoom:15}
+    },
+    layers:[{id:'sat', type:'raster', source:'sat'}]}
+});
+let ready = false, mk = [], meM = null;
+map.on('load', () => {
+  map.addSource('ov', {type:'geojson', data:{type:'FeatureCollection', features:[]}});
+  const col = ['match', ['get','k'], 'g', '#7CFC9A', 'w', '#2f8cff', 'b', '#f2deb0', 'main', '#ffffff', 't1', '#ffd23f', 't2', '#ffd23f', 'shot', '#ff6f59', 'hole', '#ffffff', '#ffffff'];
+  const isPoly = ['==', ['geometry-type'], 'Polygon'];
+  map.addLayer({id:'pf', type:'fill', source:'ov', filter:isPoly, paint:{'fill-color':col, 'fill-opacity':['case', ['==', ['get','cur'], 1], .35, .1]}});
+  map.addLayer({id:'po', type:'line', source:'ov', filter:isPoly, paint:{'line-color':col, 'line-width':['case', ['==', ['get','cur'], 1], 2.5, 1], 'line-opacity':.9}});
+  map.addLayer({id:'ld', type:'line', source:'ov', filter:['in', ['get','k'], ['literal', ['hole','t2']]], paint:{'line-color':col, 'line-width':2.5, 'line-opacity':['case', ['==', ['get','k'], 'hole'], .55, 1], 'line-dasharray':[2, 2]}});
+  map.addLayer({id:'ls', type:'line', source:'ov', filter:['in', ['get','k'], ['literal', ['main','t1','shot']]], paint:{'line-color':col, 'line-width':3.5}});
+  ready = true;
+  refresh();
+});
+
+function addM(ll, html, anchor = 'center') {
+  const e = document.createElement('div'); e.innerHTML = html; e.style.pointerEvents = 'none';
+  mk.push(new maplibregl.Marker({element:e, anchor}).setLngLat(LL(ll)).addTo(map));
+}
+const FLAG = '<svg width="26" height="34" viewBox="0 0 26 34" style="display:block"><line x1="2" y1="1" x2="2" y2="34" stroke="#fff" stroke-width="3"/><path d="M3 2 L24 8 L3 14 Z" fill="#ff3b30" stroke="#fff" stroke-width="1"/></svg>';
+
+let me = null, acc = 0, follow = true, target = null, mode = 'play', setType = 'tee', shotStart = null;
+let firstFix = true, manual = false, pendingD = null, mode3d = false;
+
+function hazards() {
+  const h = hole(); if (!me) return [];
+  const dg = h.gc ? dist(me, h.gc) : Infinity, out = [];
+  (h.hz || []).forEach(z => out.push({k:z.k, name:z.name, a:dist(me, z.ll), z:null, ll:z.ll}));
+  (h.hp || []).forEach(z => { const ds = z.poly.map(p => dist(me, p)); out.push({k:z.k, name:z.name, a:Math.min(...ds), z:Math.max(...ds), ll:z.c}); });
+  return out.filter(o => !h.gc || dist(o.ll, h.gc) < dg + 15).sort((a, b) => a.a - b.a);
+}
+function greenDist() {
+  const h = hole(), g = h.gc;
+  if (!me || !g) return {f:null, c:null, b:null};
+  let f = h.gf ? dist(me, h.gf) : null, b = h.gb ? dist(me, h.gb) : null;
+  if ((!h.gf || !h.gb) && h.green && !inPoly(me, h.green)) { const [ff, bb] = frontBack(me, h.green, g); if (!h.gf) f = ff; if (!h.gb) b = bb; }
+  return {f, c:dist(me, g), b};
+}
+
+function draw() {
+  if (!ready) return;
+  mk.forEach(m => m.remove()); mk = [];
+  const h = hole(), c = course(), F = [];
+  const poly = (p, k, cur) => F.push({type:'Feature', properties:{k, cur:cur ? 1 : 0}, geometry:{type:'Polygon', coordinates:[[...p, p[0]].map(LL)]}});
+  const line = (pts, k) => F.push({type:'Feature', properties:{k}, geometry:{type:'LineString', coordinates:pts.map(LL)}});
+  const label = (a, b, t) => addM(lerp(a, b, .5), `<div class="lbl">${esc(t)}</div>`);
+
+  (c.gs || []).forEach(g => poly(g.poly, 'g', 0));
+  (c.hzs || []).forEach(z => poly(z.poly, z.k === 'water' ? 'w' : 'b', 0));
+  if (h.green) poly(h.green, 'g', 1);
+  (h.hp || []).forEach(z => poly(z.poly, z.k === 'water' ? 'w' : 'b', 1));
+  const hl = holeLine(h); if (hl) line(hl, 'hole');
+
+  if (h.tee) addM(h.tee, '<div class="tee">T</div>');
+  ['gf','gb'].forEach(k => h[k] && addM(h[k], '<div class="gsm"></div>'));
+  hazards().forEach(z => addM(z.ll, `<div class="hzp ${z.k}">${esc(z.name)} ${fmt(z.a)}</div>`));
+  if (!me) (h.hz || []).forEach(z => addM(z.ll, `<div class="hzp ${z.k}">${esc(z.name)}</div>`));
+  if (h.gc) addM(h.gc, FLAG, 'bottom-left');
+
+  if (mode === 'play') {
+    if (target) {
+      if (me) { line([me, target], 't1'); label(me, target, fmt(dist(me, target)) + U()); }
+      if (h.gc) { line([target, h.gc], 't2'); label(target, h.gc, fmt(dist(target, h.gc)) + U()); }
+      addM(target, '<div class="tgtp"></div>');
+    } else if (me && h.gc) { line([me, h.gc], 'main'); label(me, h.gc, fmt(dist(me, h.gc)) + U()); }
+    if (shotStart) { addM(shotStart, '<div class="ss"></div>'); if (me) line([shotStart, me], 'shot'); }
+  }
+  map.getSource('ov').setData({type:'FeatureCollection', features:F});
+}
+
+function sheet() {
+  const h = hole(), u = U(), g = greenDist();
+  $('hn').textContent = holeName();
+  $('par').textContent = '파 ' + h.par;
+  $('cname').textContent = course().name;
+  $('dc').innerHTML = esc(fmt(g.c)) + `<span class="u">${u}</span>`;
+  $('df').textContent = fmt(g.f);
+  $('db').textContent = fmt(g.b);
+
+  // plays-like distance: straight distance plus height difference
+  const d = dh(E.gc);
+  if (g.c != null && d != null) {
+    const pl = g.c + d, rc = recClub(pl);
+    const arrow = Math.abs(d) < 1 ? '평지' : (d > 0 ? '오르막 ↑' : '내리막 ↓') + Math.round(Math.abs(conv(d))) + u;
+    $('pl').innerHTML = `공략 거리 <b>${fmt(pl)}</b>${u} · ${arrow}` + (rc ? ` · 추천 <b>${esc(rc[0])}</b>` : '');
+  } else $('pl').textContent = g.c != null ? '고저차 계산 중…' : '';
+
+  $('hz').innerHTML = hazards().map(z => `<span>${esc(z.name)} 앞 <b>${fmt(z.a)}</b>${z.z != null ? ` · 넘기기 <b>${fmt(z.z)}</b>` : ''}</span>`).join('');
+
+  $('tg').style.display = target ? 'flex' : 'none';
+  if (target) {
+    const dt = dist(me, target), d2 = dh(E.tg);
+    $('tgt').innerHTML = `목표까지 <b>${fmt(dt)}</b>${d2 != null && dt != null ? ` (공략 ${fmt(dt + d2)})` : ''} · 남은 거리 <b>${fmt(dist(target, h.gc))}</b>`;
+  }
+  const n = $('note');
+  if (!h.gc) { n.style.display = 'block'; n.textContent = '이 홀 그린을 아직 몰라요. 지도에서 그린을 탭하면 거리가 나오고, [메뉴] → 홀 정보 불러오기나 [홀 설정]으로 저장할 수 있어요.'; }
+  else if (!me) { n.style.display = 'block'; n.textContent = '내 위치를 기다리는 중이에요. 실내에서는 지도를 길게 눌러 내 위치를 정할 수 있어요.'; }
+  else n.style.display = 'none';
+  $('shot').textContent = shotStart ? `공 위치 도착 · ${fmt(dist(shotStart, me))}${u}` : '샷 시작';
+  $('bMe').classList.toggle('on', follow);
+  $('parSel').value = String(h.par);
+  $('types').innerHTML = TYPES.map(([k, t]) => {
+    const done = ['tee','gf','gc','gb'].includes(k) && h[k] ? ' ✓' : '';
+    return `<button data-t="${k}" class="${setType === k ? 'on' : ''}">${t}${done}</button>`;
+  }).join('');
+  document.querySelectorAll('#h3bar button').forEach(b => b.classList.toggle('on', +b.dataset.h === S.h3));
+}
+function refresh() { draw(); sheet(); }
+
+/* ---------- camera ---------- */
+const pad = () => ({top:70, bottom:$('sheet').offsetHeight, left:0, right:0});
+function fitHole() {
+  const h = hole(), hl = holeLine(h), b = h.gc;
+  const a = hl ? hl[0] : (h.tee || me);
+  follow = false;
+  if (mode3d) { cam3d(me && b && dist(me, b) < 600 ? me : a, b); sheet(); return; }
+  if (a && b) {
+    const L = dist(a, b), avail = Math.max(150, map.getContainer().clientHeight - $('sheet').offsetHeight - 160);
+    const z = Math.log2(78271.517 * Math.cos(rad(a[0])) * avail / (L * 1.15));
+    map.easeTo({center:LL(lerp(a, b, .5)), zoom:Math.min(19, z), bearing:brg(a, b), pitch:0, padding:pad(), duration:700});
+  } else if (b) map.easeTo({center:LL(b), zoom:18, pitch:0, padding:pad()});
+  else if (me) map.easeTo({center:LL(me), zoom:17, pitch:0, padding:pad()});
+  sheet();
+}
+async function cam3d(from, to) {
+  if (!from || !to) { toast('3D 시점은 내 위치(또는 티)와 그린이 있어야 보여요.'); return; }
+  if (dist(from, to) < 5) from = holeLine(hole())?.[0] || from;
+  const [ef, et] = await Promise.all([safeElev(from), safeElev(to)]);
+  let o = null;
+  try { o = map.calculateCameraOptionsFromTo(LL(from), (ef || 0) + S.h3, LL(to), et || 0); } catch (e) {}
+  if (!o || !isFinite(o.zoom)) o = {center:LL(lerp(from, to, .4)), bearing:brg(from, to), pitch:78, zoom:17};
+  o.pitch = Math.min(o.pitch, 85);
+  map.easeTo({...o, padding:{top:0, bottom:0, left:0, right:0}, duration:1000});
+}
+function set3d(on) {
+  mode3d = on;
+  $('map').classList.toggle('sky', on);
+  $('b3d').classList.toggle('on', on);
+  $('h3bar').style.display = on ? 'flex' : 'none';
+  if (on) {
+    map.setTerrain({source:'dem', exaggeration:1});
+    const h = hole();
+    cam3d(me && h.gc && dist(me, h.gc) < 600 ? me : (holeLine(h)?.[0] || me), h.gc);
+    toast('내 자리에서 그린을 바라본 시점이에요. 두 손가락으로 돌리거나 기울일 수 있어요.');
+  } else { map.setTerrain(null); fitHole(); }
+}
+
+/* ---------- OpenStreetMap course data ---------- */
+function nearCourse(p) {
+  let best = null, bd = 2500;
+  for (const [id, c] of Object.entries(S.courses)) {
+    const pts = [...Object.values(c.holes).map(h => h.gc).filter(Boolean), ...(c.gs || []).map(g => g.c)];
+    for (const q of pts) { const d = dist(p, q); if (d < bd) { bd = d; best = id; } }
+  }
+  return best;
+}
+async function loadOSM(center, silent) {
+  const r = 0.018, [la, lo] = center;
+  const bb = [la - r, lo - r * 1.25, la + r, lo + r * 1.25].map(v => v.toFixed(5)).join(',');
+  const q = `[out:json][timeout:25];(way["golf"](${bb});relation["golf"](${bb});way["leisure"="golf_course"](${bb});relation["leisure"="golf_course"](${bb}););out geom;`;
+  if (!silent) toast('주변 골프장 정보를 찾는 중…');
+  let js = null;
+  for (const u of ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']) {
+    try {
+      const res = await fetch(u, {method:'POST', body:'data=' + encodeURIComponent(q), headers:{'Content-Type':'application/x-www-form-urlencoded'}});
+      if (res.ok) { js = await res.json(); break; }
+    } catch (e) {}
+  }
+  if (!js) { if (!silent) toast('지도 데이터 서버에 연결하지 못했어요. 잠시 뒤 다시 해 보세요.'); return false; }
+  const geo = el => {
+    if (el.geometry) return el.geometry.map(p => [p.lat, p.lon]);
+    if (el.members) { const m = el.members.find(m => m.role === 'outer' && m.geometry) || el.members.find(m => m.geometry); return m ? m.geometry.map(p => [p.lat, p.lon]) : null; }
+    return null;
+  };
+  const holes = [], greens = [], haz = [];
+  let cname = null, cbest = Infinity;
+  for (const el of js.elements) {
+    const t = el.tags || {}, g = geo(el);
+    if (!g || g.length < 2) continue;
+    if (t.leisure === 'golf_course') { const d = inPoly(center, g) ? 0 : dist(center, centroid(g)); if (d < cbest) { cbest = d; cname = t['name:ko'] || t.name || null; } continue; }
+    const k = t.golf;
+    if (k === 'hole') holes.push({line:g, ref:t.ref || '', par:+t.par || null, nm:t['golf:course:name'] || t['golf:course'] || '', name:t.name || ''});
+    else if (k === 'green' && g.length > 2) greens.push({poly:g, c:centroid(g)});
+    else if (k === 'bunker' && g.length > 2) haz.push({k:'bunker', poly:g, c:centroid(g)});
+    else if ((k === 'water_hazard' || k === 'lateral_water_hazard') && g.length > 2) haz.push({k:'water', poly:g, c:centroid(g)});
+  }
+  if (!greens.length && !holes.length) { if (!silent) toast('이 근처는 지도 데이터에 홀 정보가 없어요. [홀 설정]으로 직접 찍어 주세요.'); return false; }
+  holes.sort((a, b) => (a.nm || '').localeCompare(b.nm || '') || (parseInt(a.ref) || 99) - (parseInt(b.ref) || 99));
+  const c = {name:cname || '주변 골프장', osm:true, holes:{}, n:holes.length || 18, gs:greens, hzs:haz};
+  holes.forEach((h, i) => {
+    const end = h.line[h.line.length - 1];
+    let gr = null, bd = 70;
+    greens.forEach(g => { const d = inPoly(end, g.poly) ? 0 : dist(end, g.c); if (d < bd) { bd = d; gr = g; } });
+    const cnt = {bunker:0, water:0};
+    const hp = haz.filter(z => z.poly.some(p => lineDist(p, h.line) < 30))
+      .map(z => ({k:z.k, name:(z.k === 'bunker' ? '벙커 ' : '워터 ') + (++cnt[z.k]), poly:z.poly, c:z.c}));
+    const nm = h.nm || (h.name && !/^\s*\d+\s*$/.test(h.name) ? h.name : '');
+    c.holes[i + 1] = {par:h.par || 4, ref:h.ref || String(i + 1), nm, tee:h.line[0], line:h.line, gc:gr ? gr.c : end, green:gr ? gr.poly : null, hp, hz:[]};
+  });
+  const old = Object.keys(S.courses).find(k => S.courses[k].osm && S.courses[k].name === c.name);
+  const id = old || 'c' + Date.now();
+  S.courses[id] = c; S.cur = id; S.hole = 1; save();
+  toast(holes.length ? `${c.name}: ${holes.length}개 홀을 불러왔어요.` : `${c.name}: 그린 ${greens.length}개를 찾았어요. 홀 번호 정보는 없어서 [홀 설정]에서 그린을 한 번씩 탭해 주세요.`);
+  return true;
+}
+
+/* switch to the hole the player is standing on */
+function autoHole() {
+  if (!S.auto || !me) return;
+  const c = course();
+  let best = null, bd = Infinity;
+  for (const [n, h] of Object.entries(c.holes)) { const l = holeLine(h); if (!l) continue; const d = lineDist(me, l); if (d < bd) { bd = d; best = +n; } }
+  if (!best || best === S.hole || bd > 45) return;
+  const cl = holeLine(c.holes[S.hole] || {});
+  if (cl && lineDist(me, cl) < bd + 15) return;
+  S.hole = best; target = null; save();
+  toast(holeName() + '(으)로 바꿨어요');
+  updElev();
+  if (follow) fitHole();
+}
+
+/* ---------- location ---------- */
+async function onMe() {
+  if (!meM) { const e = document.createElement('div'); e.className = 'me'; e.style.pointerEvents = 'none'; meM = new maplibregl.Marker({element:e}).setLngLat(LL(me)).addTo(map); }
+  else meM.setLngLat(LL(me));
+  $('gps').textContent = manual ? '수동 위치 (테스트)' : `GPS 오차 약 ±${Math.round(acc)}m`;
+  if (!lastE || dist(lastE, me) > 4) { lastE = me; updElev(); }
+  if (firstFix) {
+    firstFix = false;
+    const near = nearCourse(me);
+    if (near) { if (near !== S.cur) { S.cur = near; S.hole = 1; save(); } }
+    else if (await loadOSM(me, true)) updElev();
+    autoHole();
+    if (hole().gc) fitHole(); else map.jumpTo({center:LL(me), zoom:17});
+  } else {
+    autoHole();
+    if (follow && !mode3d) map.easeTo({center:LL(me), duration:500, padding:pad()});
+  }
+  refresh();
+}
+if ('geolocation' in navigator) {
+  navigator.geolocation.watchPosition(p => {
+    if (manual) return;
+    me = [p.coords.latitude, p.coords.longitude]; acc = p.coords.accuracy; onMe();
+  }, err => {
+    $('gps').textContent = err.code === 1 ? '위치 권한이 꺼져 있어요' : 'GPS 신호를 찾지 못했어요';
+    if (err.code === 1) toast('브라우저 설정에서 이 사이트의 위치 권한을 허용해 주세요.');
+  }, {enableHighAccuracy:true, maximumAge:1000, timeout:20000});
+} else $('gps').textContent = '이 브라우저는 위치를 지원하지 않아요';
+
+function setManual(lngLat) {
+  me = [lngLat.lat, lngLat.lng]; acc = 0; manual = true; follow = false;
+  toast('테스트용으로 내 위치를 여기로 정했어요. [내 위치]를 누르면 GPS로 돌아가요.');
+  onMe();
+}
+
+/* ---------- map events ---------- */
+map.on('click', e => {
+  const ll = [e.lngLat.lat, e.lngLat.lng], h = hole(), c = course();
+  if (mode === 'set') {
+    if (setType === 'gc') {
+      const g = (c.gs || []).find(g => inPoly(ll, g.poly));
+      if (g) { h.gc = g.c; h.green = g.poly; } else { h.gc = ll; h.green = null; }
+      setType = 'tee';
+      if (!h.tee) setType = 'tee'; else setType = g ? 'bunker' : 'gb';
+    } else if (['tee','gf','gb'].includes(setType)) {
+      h[setType] = ll;
+      setType = {tee:h.gc ? 'bunker' : 'gc', gf:'gc', gb:'bunker'}[setType];
+    } else {
+      const base = {bunker:'벙커', water:'워터', etc:'해저드'}[setType];
+      const num = [...(h.hz || []), ...(h.hp || [])].filter(z => z.k === setType).length + 1;
+      const z = setType !== 'etc' && (c.hzs || []).find(z => inPoly(ll, z.poly));
+      if (z) (h.hp = h.hp || []).push({k:setType, name:base + ' ' + num, poly:z.poly, c:z.c});
+      else (h.hz = h.hz || []).push({k:setType, name:base + ' ' + num, ll});
+    }
+    save();
+  } else target = ll;
+  updElev();
+  refresh();
+});
+map.on('contextmenu', e => setManual(e.lngLat));
+let lpT = null;
+map.on('touchstart', e => { clearTimeout(lpT); if (e.points && e.points.length === 1) { const p = e.lngLat; lpT = setTimeout(() => setManual(p), 650); } });
+['touchend', 'touchcancel', 'movestart'].forEach(ev => map.on(ev, () => clearTimeout(lpT)));
+map.on('dragstart', () => { follow = false; sheet(); });
+
+/* ---------- controls ---------- */
+function goHole(d) { S.hole = ((S.hole - 1 + d + count()) % count()) + 1; target = null; save(); updElev(); fitHole(); refresh(); }
+$('prev').onclick = () => goHole(-1);
+$('next').onclick = () => goHole(1);
+$('bMe').onclick = () => {
+  if (manual) { manual = false; toast('GPS 위치로 돌아갑니다.'); }
+  follow = true;
+  if (!me) return sheet();
+  const h = hole();
+  if (mode3d) cam3d(me, h.gc);
+  else map.easeTo({center:LL(me), zoom:Math.max(map.getZoom(), 17), bearing:h.gc ? brg(me, h.gc) : map.getBearing(), pitch:0, padding:pad()});
+  sheet();
+};
+$('bFit').onclick = fitHole;
+$('b3d').onclick = () => set3d(!mode3d);
+$('h3bar').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.h3 = +b.dataset.h; save(); sheet(); const h = hole(); cam3d(me && h.gc && dist(me, h.gc) < 600 ? me : (holeLine(h)?.[0] || me), h.gc); };
+$('tgx').onclick = () => { target = null; refresh(); };
+$('bSet').onclick = () => setMode(mode === 'set' ? 'play' : 'set');
+$('setDone').onclick = () => setMode('play');
+function setMode(m) {
+  mode = m; target = null;
+  $('playbar').style.display = m === 'play' ? 'block' : 'none';
+  $('setbar').style.display = m === 'set' ? 'block' : 'none';
+  $('bSet').classList.toggle('on', m === 'set');
+  if (m === 'set') { const h = hole(); setType = !h.gc ? 'gc' : !h.tee ? 'tee' : 'bunker'; toast('지도를 확대해서 정확한 위치를 탭하세요.'); }
+  refresh();
+}
+$('types').onclick = e => { const b = e.target.closest('button'); if (b) { setType = b.dataset.t; sheet(); } };
+$('parSel').onchange = e => { hole().par = +e.target.value; save(); sheet(); };
+$('undoHz').onclick = () => {
+  const h = hole();
+  if (h.hz && h.hz.length) h.hz.pop(); else if (h.hp && h.hp.length) h.hp.pop(); else return toast('지울 해저드가 없어요.');
+  save(); refresh();
+};
+
+$('shot').onclick = () => {
+  if (!me) return toast('내 위치를 먼저 잡아야 해요.');
+  if (!shotStart) { shotStart = me.slice(); toast('친 자리를 저장했어요. 공 있는 곳까지 걸어가서 다시 누르세요.'); refresh(); return; }
+  pendingD = dist(shotStart, me);
+  openPanel('club');
+};
+$('bStats').onclick = () => openPanel('stats');
+$('bMenu').onclick = () => openPanel('menu');
+
+/* ---------- panels ---------- */
+const panel = $('panel'), pbox = $('pbox');
+panel.onclick = e => { if (e.target === panel) closePanel(); };
+function closePanel() { panel.style.display = 'none'; }
+let delArm = false, wake = null;
+
+function openPanel(kind) {
+  delArm = false;
+  let h = '';
+  if (kind === 'club') {
+    h = `<h2>${fmt(pendingD)}${U()} — 어떤 클럽이었나요?</h2>
+      <div class="chips">${CLUBS.map(c => `<button data-a="club" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+      <div class="row"><button data-a="shotCancel">기록 안 하고 취소</button><button data-a="close">계속 걷기</button></div>`;
+  }
+  if (kind === 'stats') {
+    const g = {};
+    S.shots.forEach(s => { (g[s.c] = g[s.c] || []).push(s.d); });
+    const rows = CLUBS.filter(c => g[c]).map(c => {
+      const a = g[c], avg = a.reduce((x, y) => x + y, 0) / a.length;
+      return `<tr><td>${esc(c)}</td><td>${fmt(avg)}</td><td>${fmt(Math.max(...a))}</td><td>${a.length}</td></tr>`;
+    }).join('');
+    const recent = S.shots.map((s, i) => [s, i]).slice(-12).reverse().map(([s, i]) => {
+      const d = new Date(s.t);
+      return `<tr><td>${esc(s.c)} <small style="opacity:.6">${d.getMonth() + 1}/${d.getDate()} ${esc(s.h)}번</small></td><td>${fmt(s.d)}${U()}</td><td><button class="x" data-a="delShot" data-v="${i}">삭제</button></td></tr>`;
+    }).join('');
+    h = `<h2>클럽별 비거리</h2>
+      <p>여기 평균으로 화면의 '추천 클럽'을 골라요. 기록이 쌓일수록 정확해져요.</p>
+      ${rows ? `<table><tr><th>클럽</th><th>평균</th><th>최장</th><th>횟수</th></tr>${rows}</table>` : '<p>아직 기록이 없어요. 라운드 중에 [샷 시작]을 눌러 기록해 보세요.</p>'}
+      ${recent ? `<h3>최근 샷</h3><table>${recent}</table>` : ''}
+      <div class="row"><button data-a="close" class="pri">닫기</button></div>`;
+  }
+  if (kind === 'menu') {
+    const cs = Object.entries(S.courses).map(([id, c]) => `<button data-a="pick" data-v="${esc(id)}" class="${id === S.cur ? 'on' : ''}">${esc(c.name)} <small style="opacity:.7">· 그린 ${Object.values(c.holes).filter(x => x.gc).length}/${c.n || 18}홀</small></button>`).join('');
+    h = `<h2>메뉴</h2>
+      <h3>홀 정보 자동으로 불러오기</h3>
+      <p>지금 보고 있는 지도 근처 골프장의 홀 번호·그린·벙커를 OpenStreetMap에서 가져와요. 데이터가 없는 골프장도 있어요.</p>
+      <div class="row"><button data-a="osm" class="pri">이 근처 홀 정보 불러오기</button></div>
+      <div class="row"><button data-a="auto" class="${S.auto ? 'pri' : ''}">${S.auto ? '서 있는 홀 자동 인식 켜짐' : '서 있는 홀 자동 인식 꺼짐'}</button></div>
+      <h3>골프장 찾기</h3>
+      <div class="row"><input id="q" placeholder="예: 남서울 컨트리클럽" enterkeyhint="search"><button data-a="search" style="flex:none">검색</button></div>
+      <div class="list" id="res"></div>
+      <h3>내 코스</h3>
+      <div class="list">${cs}</div>
+      <div class="row"><input id="newName" placeholder="새 코스 이름"><button data-a="add" style="flex:none">추가</button></div>
+      <div class="row"><button data-a="rename">현재 코스 이름 바꾸기</button><button data-a="del">현재 코스 삭제</button></div>
+      <h3>설정</h3>
+      <div class="row"><button data-a="unit" class="${S.unit === 'yd' ? 'pri' : ''}" data-v="yd">야드</button><button data-a="unit" class="${S.unit === 'm' ? 'pri' : ''}" data-v="m">미터</button></div>
+      <div class="row"><button data-a="wake" class="${wake ? 'pri' : ''}">${wake ? '화면 켜두기 켜짐' : '라운드 중 화면 켜두기'}</button></div>
+      <h3>코스 데이터 공유</h3>
+      <p>찍어 둔 홀 위치를 복사해서 동반자에게 보내거나, 받은 데이터를 붙여넣을 수 있어요.</p>
+      <div class="row"><button data-a="export">현재 코스 복사</button></div>
+      <textarea id="imp" placeholder="받은 코스 데이터를 여기에 붙여넣기"></textarea>
+      <div class="row"><button data-a="import">붙여넣은 코스 불러오기</button></div>
+      <p style="margin-top:14px">공략 거리 = 직선거리 + 고저차(1m 높으면 1m 더). 고저차는 지형 데이터 기준이라 몇 m 차이가 날 수 있어요.</p>
+      <div class="row"><button data-a="close" class="pri">닫기</button></div>`;
+  }
+  pbox.innerHTML = h;
+  panel.style.display = 'flex';
+  const q = $('q'); if (q) q.onkeydown = e => { if (e.key === 'Enter') doSearch(); };
+}
+
+async function doSearch() {
+  const q = $('q').value.trim(); if (!q) return;
+  const res = $('res'); res.textContent = '찾는 중…';
+  try {
+    const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=6&accept-language=ko&q=' + encodeURIComponent(q));
+    const js = await r.json();
+    if (!js.length) { res.textContent = '찾지 못했어요. 이름을 조금 바꿔 보세요.'; return; }
+    res.innerHTML = js.map(p => `<button data-a="go" data-v="${esc(p.lat)},${esc(p.lon)}" data-n="${esc(p.name || q)}">${esc(p.display_name)}</button>`).join('');
+  } catch (e) { res.textContent = '검색에 실패했어요. 인터넷 연결을 확인해 주세요.'; }
+}
+
+pbox.onclick = async e => {
+  const b = e.target.closest('button[data-a]'); if (!b) return;
+  const a = b.dataset.a, v = b.dataset.v;
+  if (a === 'close') closePanel();
+  if (a === 'club') {
+    S.shots.push({c:v, d:pendingD, h:S.hole, course:S.cur, t:Date.now()});
+    shotStart = null; save(); closePanel(); toast(`${v} ${fmt(pendingD)}${U()} 기록했어요.`); refresh();
+  }
+  if (a === 'shotCancel') { shotStart = null; closePanel(); refresh(); }
+  if (a === 'delShot') { S.shots.splice(+v, 1); save(); openPanel('stats'); }
+  if (a === 'search') doSearch();
+  if (a === 'osm') {
+    closePanel();
+    const ce = map.getCenter();
+    if (await loadOSM([ce.lat, ce.lng])) { autoHole(); updElev(); fitHole(); refresh(); }
+  }
+  if (a === 'auto') { S.auto = !S.auto; save(); if (S.auto) autoHole(); openPanel('menu'); refresh(); }
+  if (a === 'go') {
+    const [la, lo] = v.split(',').map(Number);
+    follow = false; closePanel();
+    map.jumpTo({center:[lo, la], zoom:16, bearing:0, pitch:0});
+    if (await loadOSM([la, lo])) { updElev(); fitHole(); }
+    else {
+      const id = 'c' + Date.now(); S.courses[id] = {name:b.dataset.n, holes:{}}; S.cur = id; S.hole = 1; save();
+    }
+    refresh();
+  }
+  if (a === 'pick') { S.cur = v; S.hole = 1; target = null; save(); closePanel(); autoHole(); updElev(); fitHole(); refresh(); }
+  if (a === 'add') {
+    const n = $('newName').value.trim(); if (!n) return toast('코스 이름을 입력해 주세요.');
+    const id = 'c' + Date.now(); S.courses[id] = {name:n, holes:{}}; S.cur = id; S.hole = 1; save(); closePanel(); refresh();
+  }
+  if (a === 'rename') {
+    const n = $('newName').value.trim(); if (!n) return toast('위 칸에 새 이름을 쓰고 눌러 주세요.');
+    course().name = n; save(); openPanel('menu'); sheet();
+  }
+  if (a === 'del') {
+    if (Object.keys(S.courses).length < 2) return toast('코스가 하나뿐이라 삭제할 수 없어요.');
+    if (!delArm) { delArm = true; b.textContent = '한 번 더 누르면 삭제'; return; }
+    delete S.courses[S.cur]; S.cur = Object.keys(S.courses)[0]; S.hole = 1; save(); openPanel('menu'); refresh();
+  }
+  if (a === 'unit') { S.unit = v; save(); openPanel('menu'); refresh(); }
+  if (a === 'wake') { await toggleWake(); openPanel('menu'); }
+  if (a === 'export') {
+    const c = course(), txt = JSON.stringify({golfrf:2, name:c.name, n:c.n, holes:c.holes});
+    try { await navigator.clipboard.writeText(txt); toast('코스 데이터를 복사했어요.'); }
+    catch (er) { $('imp').value = txt; toast('복사가 막혀 있어 아래 칸에 넣었어요. 길게 눌러 복사하세요.'); }
+  }
+  if (a === 'import') {
+    try {
+      const o = JSON.parse($('imp').value);
+      if (!o.holes) throw 0;
+      const id = 'c' + Date.now(); S.courses[id] = {name:String(o.name || '받은 코스'), n:o.n, holes:o.holes}; S.cur = id; S.hole = 1;
+      save(); closePanel(); fitHole(); refresh(); toast('코스를 불러왔어요.');
+    } catch (er) { toast('데이터 형식이 맞지 않아요.'); }
+  }
+};
+
+/* ---------- keep screen on ---------- */
+async function toggleWake() {
+  if (wake) { try { await wake.release(); } catch (e) {} wake = null; return; }
+  try { wake = await navigator.wakeLock.request('screen'); toast('라운드 중 화면이 꺼지지 않아요.'); }
+  catch (e) { toast('이 브라우저는 화면 켜두기를 지원하지 않아요.'); }
+}
+document.addEventListener('visibilitychange', async () => {
+  if (wake && document.visibilityState === 'visible') { try { wake = await navigator.wakeLock.request('screen'); } catch (e) {} }
+});
+
+/* ---------- start ---------- */
+setMode('play');
+map.once('load', () => { if (hole().gc) fitHole(); });
+}
+</script>
+</body>
+</html>
