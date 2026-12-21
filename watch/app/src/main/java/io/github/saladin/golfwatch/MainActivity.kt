@@ -236,7 +236,6 @@ fun MapScreen(vm: GolfVm, close: () -> Unit) {
                         val lx = dx * cos(r) - dy * sin(r)
                         val ly = dx * sin(r) + dy * cos(r)
                         vm.tap(Geo.fromWorld(cx + lx / sc, cy + ly / sc, tz))
-                        close()
                     }
                 }
             ) {
