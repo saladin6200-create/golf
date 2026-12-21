@@ -52,6 +52,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
   <button id="bFit">홀<br>전체</button>
   <button id="b3d">시점<br>3D</button>
   <button id="bSet">홀<br>설정</button>
+  <button id="bNear">골프장</button>
   <button id="bMenu">메뉴</button>
 </div>
 <div id="h3bar"><small>눈높이</small><button data-h="8">8m</button><button data-h="25">25m</button><button data-h="60">60m</button></div>
@@ -96,7 +97,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
     <div id="tg"><span id="tgt"></span><button id="tgx">지우기</button></div>
     <div id="note"></div>
     <div id="acts"><button id="shot" class="pri">샷 시작</button><button id="bStats">비거리 기록</button></div>
-    <div id="foot"><span id="gps">GPS 찾는 중…</span><span>위성 © Esri · 코스 © OpenStreetMap</span></div>
+    <div id="foot"><span id="gps">GPS 찾는 중…</span><span id="attr">위성 © Esri · 코스 © OpenStreetMap</span></div>
   </div>
   <div id="setbar">
     <p>항목을 고르고 지도를 탭하세요. 지도에 초록 테두리로 그린이 보이면 그 안을 탭하면 돼요.</p>
@@ -136,6 +137,12 @@ th{font-size:13px;opacity:.7;font-weight:500}
 .tgtp{width:20px;height:20px;border-radius:50%;border:3px solid var(--ac);background:#0007}
 .ss{width:16px;height:16px;border-radius:3px;background:var(--hz);border:2px solid #fff}
 .lbl{background:#000c;color:#fff;font-weight:800;font-size:14px;padding:2px 8px;border-radius:8px;white-space:nowrap}
+.gcm{cursor:pointer}
+.gcm div{display:flex;align-items:center;gap:4px;transform:translate(-6px,0)}
+.gcm i{width:12px;height:12px;border-radius:50%;background:var(--ac);border:2px solid #0f3d2e;flex:none}
+.gcm span{background:#0b2a20e0;color:#fff;font-size:12px;font-weight:700;padding:1px 6px;border-radius:6px;white-space:nowrap}
+#map.zin .gcm{display:none}
+#map.zfar .gcm span{display:none}
 .me{width:20px;height:20px;border-radius:50%;background:#2f8cff;border:3px solid #fff;box-shadow:0 0 0 6px #2f8cff44}
 </style>
 <div id="panel"><div id="pbox"></div></div>
@@ -153,6 +160,7 @@ try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
 if (!S || !S.courses) S = {unit:'yd', cur:'c1', hole:1, courses:{c1:{name:'내 코스', holes:{}}}, shots:[]};
 if (S.auto === undefined) S.auto = true;
 if (!S.h3) S.h3 = 25;
+if (!S.img) S.img = 'esri';
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 
 const CLUBS = ['드라이버','3W','5W','유틸','4i','5i','6i','7i','8i','9i','PW','AW','SW','LW'];
@@ -293,6 +301,8 @@ map.on('load', () => {
   map.addLayer({id:'ld', type:'line', source:'ov', filter:['in', ['get','k'], ['literal', ['hole','t2']]], paint:{'line-color':col, 'line-width':2.5, 'line-opacity':['case', ['==', ['get','k'], 'hole'], .55, 1], 'line-dasharray':[2, 2]}});
   map.addLayer({id:'ls', type:'line', source:'ov', filter:['in', ['get','k'], ['literal', ['main','t1','shot']]], paint:{'line-color':col, 'line-width':3.5}});
   ready = true;
+  setImagery();
+  drawNear();
   refresh();
 });
 
@@ -429,6 +439,15 @@ function set3d(on) {
 }
 
 /* ---------- OpenStreetMap course data ---------- */
+async function overpass(q) {
+  for (const u of ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter']) {
+    try {
+      const res = await fetch(u, {method:'POST', body:'data=' + encodeURIComponent(q), headers:{'Content-Type':'application/x-www-form-urlencoded'}});
+      if (res.ok) return await res.json();
+    } catch (e) {}
+  }
+  return null;
+}
 function nearCourse(p) {
   let best = null, bd = 2500;
   for (const [id, c] of Object.entries(S.courses)) {
@@ -437,18 +456,12 @@ function nearCourse(p) {
   }
   return best;
 }
-async function loadOSM(center, silent) {
+async function loadOSM(center, silent, nameHint) {
   const r = 0.018, [la, lo] = center;
   const bb = [la - r, lo - r * 1.25, la + r, lo + r * 1.25].map(v => v.toFixed(5)).join(',');
   const q = `[out:json][timeout:25];(way["golf"](${bb});relation["golf"](${bb});way["leisure"="golf_course"](${bb});relation["leisure"="golf_course"](${bb}););out geom;`;
   if (!silent) toast('주변 골프장 정보를 찾는 중…');
-  let js = null;
-  for (const u of ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']) {
-    try {
-      const res = await fetch(u, {method:'POST', body:'data=' + encodeURIComponent(q), headers:{'Content-Type':'application/x-www-form-urlencoded'}});
-      if (res.ok) { js = await res.json(); break; }
-    } catch (e) {}
-  }
+  const js = await overpass(q);
   if (!js) { if (!silent) toast('지도 데이터 서버에 연결하지 못했어요. 잠시 뒤 다시 해 보세요.'); return false; }
   const geo = el => {
     if (el.geometry) return el.geometry.map(p => [p.lat, p.lon]);
@@ -469,7 +482,7 @@ async function loadOSM(center, silent) {
   }
   if (!greens.length && !holes.length) { if (!silent) toast('이 근처는 지도 데이터에 홀 정보가 없어요. [홀 설정]으로 직접 찍어 주세요.'); return false; }
   holes.sort((a, b) => (a.nm || '').localeCompare(b.nm || '') || (parseInt(a.ref) || 99) - (parseInt(b.ref) || 99));
-  const c = {name:cname || '주변 골프장', osm:true, holes:{}, n:holes.length || 18, gs:greens, hzs:haz};
+  const c = {name:nameHint || cname || '주변 골프장', osm:true, holes:{}, n:holes.length || 18, gs:greens, hzs:haz};
   holes.forEach((h, i) => {
     const end = h.line[h.line.length - 1];
     let gr = null, bd = 70;
@@ -485,6 +498,81 @@ async function loadOSM(center, silent) {
   S.courses[id] = c; S.cur = id; S.hole = 1; save();
   toast(holes.length ? `${c.name}: ${holes.length}개 홀을 불러왔어요.` : `${c.name}: 그린 ${greens.length}개를 찾았어요. 홀 번호 정보는 없어서 [홀 설정]에서 그린을 한 번씩 탭해 주세요.`);
   return true;
+}
+
+/* ---------- golf courses within 100 km ---------- */
+let nearMk = [];
+const nearFrom = () => me || (S.near && S.near.at) || [map.getCenter().lat, map.getCenter().lng];
+async function loadNear(force, silent) {
+  const c = me || [map.getCenter().lat, map.getCenter().lng];
+  if (!force && S.near && dist(S.near.at, c) < 30000 && Date.now() - S.near.t < 7 * 864e5) { drawNear(); return true; }
+  if (!silent) toast('반경 100km 골프장을 찾는 중… (10~30초)');
+  const q = `[out:json][timeout:90];nwr["leisure"="golf_course"](around:100000,${c[0].toFixed(5)},${c[1].toFixed(5)});out tags center;`;
+  const js = await overpass(q);
+  if (!js) { if (!silent) toast('지도 데이터 서버가 바빠요. 잠시 뒤 [골프장] → 다시 찾기를 눌러 주세요.'); return false; }
+  const seen = new Set(), list = [];
+  for (const el of js.elements) {
+    const t = el.tags || {}, n = t['name:ko'] || t.name;
+    const p = el.center ? [el.center.lat, el.center.lon] : (el.lat ? [el.lat, el.lon] : null);
+    if (!n || !p) continue;
+    const k = n.replace(/\s/g, '');
+    if (seen.has(k)) continue;
+    seen.add(k); list.push({n, c:p});
+  }
+  S.near = {at:c, t:Date.now(), list}; save();
+  drawNear();
+  if (!silent || list.length) toast(`반경 100km에서 골프장 ${list.length}곳을 찾았어요. [골프장]에서 목록으로 볼 수 있어요.`);
+  return true;
+}
+function drawNear() {
+  if (!ready || !S.near) return;
+  nearMk.forEach(m => m.remove()); nearMk = [];
+  S.near.list.forEach((it, i) => {
+    const e = document.createElement('div');
+    e.className = 'gcm';
+    e.innerHTML = `<div><i></i><span>${esc(it.n)}</span></div>`;
+    e.onclick = ev => { ev.stopPropagation(); pickNear(i); };
+    nearMk.push(new maplibregl.Marker({element:e, anchor:'left'}).setLngLat(LL(it.c)).addTo(map));
+  });
+  zoomCls();
+}
+function zoomCls() { const z = map.getZoom(); $('map').classList.toggle('zin', z >= 13.5); $('map').classList.toggle('zfar', z < 9.5); }
+map.on('zoom', zoomCls);
+async function pickNear(i) {
+  const it = S.near.list[i]; if (!it) return;
+  closePanel(); follow = false; if (mode3d) set3d(false);
+  map.jumpTo({center:LL(it.c), zoom:15.5, bearing:0, pitch:0});
+  target = null;
+  if (await loadOSM(it.c, false, it.n)) { autoHole(); updElev(); fitHole(); }
+  else {
+    let id = Object.keys(S.courses).find(k => S.courses[k].name === it.n);
+    if (!id) { id = 'c' + Date.now(); S.courses[id] = {name:it.n, holes:{}}; }
+    S.cur = id; S.hole = 1; save();
+  }
+  refresh();
+}
+function renderNear() {
+  const box = $('nl'); if (!box) return;
+  const f = ($('nf').value || '').replace(/\s/g, '').toLowerCase(), from = nearFrom();
+  const items = (S.near ? S.near.list : []).map((it, i) => ({...it, i, d:dist(from, it.c)}))
+    .filter(it => !f || it.n.replace(/\s/g, '').toLowerCase().includes(f)).sort((a, b) => a.d - b.d).slice(0, 120);
+  box.innerHTML = items.length ? items.map(it => `<button data-a="pickNear" data-v="${it.i}">${esc(it.n)} <small style="opacity:.7">· ${(it.d / 1000).toFixed(1)}km</small></button>`).join('')
+    : '<p>찾는 골프장이 없어요. 아래 [다시 찾기]를 누르거나 메뉴의 주소 검색을 써 보세요.</p>';
+}
+
+/* ---------- satellite imagery ---------- */
+let vKeyUsed = null;
+function setImagery() {
+  if (!ready) return;
+  const useV = S.img === 'vw' && S.vkey;
+  if (map.getLayer('vw') && vKeyUsed !== S.vkey) { map.removeLayer('vw'); map.removeSource('vw'); }
+  if (useV && !map.getSource('vw')) {
+    map.addSource('vw', {type:'raster', tiles:[`https://api.vworld.kr/req/wmts/1.0.0/${encodeURIComponent(S.vkey)}/Satellite/{z}/{y}/{x}.jpeg`], tileSize:256, minzoom:6, maxzoom:19});
+    map.addLayer({id:'vw', type:'raster', source:'vw'}, 'pf');
+    vKeyUsed = S.vkey;
+  }
+  if (map.getLayer('vw')) map.setLayoutProperty('vw', 'visibility', useV ? 'visible' : 'none');
+  $('attr').textContent = (useV ? '위성 © 브이월드' : '위성 © Esri') + ' · 코스 © OpenStreetMap';
 }
 
 /* switch to the hole the player is standing on */
@@ -510,6 +598,7 @@ async function onMe() {
   if (!lastE || dist(lastE, me) > 4) { lastE = me; updElev(); }
   if (firstFix) {
     firstFix = false;
+    loadNear(false, true);
     const near = nearCourse(me);
     if (near) { if (near !== S.cur) { S.cur = near; S.hole = 1; save(); } }
     else if (await loadOSM(me, true)) updElev();
@@ -610,6 +699,7 @@ $('shot').onclick = () => {
 };
 $('bStats').onclick = () => openPanel('stats');
 $('bMenu').onclick = () => openPanel('menu');
+$('bNear').onclick = () => { openPanel('near'); if (!S.near) loadNear(true).then(ok => { if (ok && panel.style.display === 'flex') openPanel('near'); }); };
 
 /* ---------- panels ---------- */
 const panel = $('panel'), pbox = $('pbox');
@@ -642,6 +732,13 @@ function openPanel(kind) {
       ${recent ? `<h3>최근 샷</h3><table>${recent}</table>` : ''}
       <div class="row"><button data-a="close" class="pri">닫기</button></div>`;
   }
+  if (kind === 'near') {
+    h = `<h2>주변 골프장</h2>
+      <p>${S.near ? `반경 100km · ${S.near.list.length}곳 · 가까운 순` : '찾는 중이에요…'} · 누르면 그 골프장으로 가서 홀 정보를 불러와요.</p>
+      <input id="nf" placeholder="이름으로 찾기 (예: 레이크)">
+      <div class="list" id="nl"></div>
+      <div class="row"><button data-a="nearReload">지금 위치에서 다시 찾기</button><button data-a="close" class="pri">닫기</button></div>`;
+  }
   if (kind === 'menu') {
     const cs = Object.entries(S.courses).map(([id, c]) => `<button data-a="pick" data-v="${esc(id)}" class="${id === S.cur ? 'on' : ''}">${esc(c.name)} <small style="opacity:.7">· 그린 ${Object.values(c.holes).filter(x => x.gc).length}/${c.n || 18}홀</small></button>`).join('');
     h = `<h2>메뉴</h2>
@@ -649,7 +746,11 @@ function openPanel(kind) {
       <p>지금 보고 있는 지도 근처 골프장의 홀 번호·그린·벙커를 OpenStreetMap에서 가져와요. 데이터가 없는 골프장도 있어요.</p>
       <div class="row"><button data-a="osm" class="pri">이 근처 홀 정보 불러오기</button></div>
       <div class="row"><button data-a="auto" class="${S.auto ? 'pri' : ''}">${S.auto ? '서 있는 홀 자동 인식 켜짐' : '서 있는 홀 자동 인식 꺼짐'}</button></div>
-      <h3>골프장 찾기</h3>
+      <h3>위성사진</h3>
+      <div class="row"><button data-a="img" data-v="esri" class="${S.img !== 'vw' ? 'pri' : ''}">Esri (전 세계)</button><button data-a="img" data-v="vw" class="${S.img === 'vw' ? 'pri' : ''}">브이월드 (국내 최신)</button></div>
+      <p style="margin-top:8px">브이월드는 국토교통부 항공사진이라 국내가 훨씬 최신이고 선명해요. 무료 인증키가 필요해요: vworld.kr 가입 → 오픈API → 인증키 발급, 서비스 URL에 <b>https://saladin6200-create.github.io</b> 입력.</p>
+      <div class="row"><input id="vkey" placeholder="브이월드 인증키 붙여넣기" value="${esc(S.vkey || '')}"><button data-a="vkey" style="flex:none">저장</button></div>
+      <h3>목록에 없는 골프장 주소로 찾기</h3>
       <div class="row"><input id="q" placeholder="예: 남서울 컨트리클럽" enterkeyhint="search"><button data-a="search" style="flex:none">검색</button></div>
       <div class="list" id="res"></div>
       <h3>내 코스</h3>
@@ -670,6 +771,7 @@ function openPanel(kind) {
   pbox.innerHTML = h;
   panel.style.display = 'flex';
   const q = $('q'); if (q) q.onkeydown = e => { if (e.key === 'Enter') doSearch(); };
+  const nf = $('nf'); if (nf) { nf.oninput = renderNear; renderNear(); }
 }
 
 async function doSearch() {
@@ -694,6 +796,16 @@ pbox.onclick = async e => {
   if (a === 'shotCancel') { shotStart = null; closePanel(); refresh(); }
   if (a === 'delShot') { S.shots.splice(+v, 1); save(); openPanel('stats'); }
   if (a === 'search') doSearch();
+  if (a === 'pickNear') pickNear(+v);
+  if (a === 'nearReload') { if (await loadNear(true)) openPanel('near'); }
+  if (a === 'img') {
+    if (v === 'vw' && !S.vkey) return toast('먼저 아래 칸에 브이월드 인증키를 넣고 저장해 주세요.');
+    S.img = v; save(); setImagery(); openPanel('menu');
+  }
+  if (a === 'vkey') {
+    const k = $('vkey').value.trim(); if (!k) return toast('인증키를 붙여넣어 주세요.');
+    S.vkey = k; S.img = 'vw'; save(); setImagery(); toast('브이월드 항공사진으로 바꿨어요. 사진이 안 뜨면 인증키의 서비스 URL을 확인해 주세요.'); openPanel('menu');
+  }
   if (a === 'osm') {
     closePanel();
     const ce = map.getCenter();
